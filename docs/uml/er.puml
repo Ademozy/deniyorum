@@ -1,0 +1,183 @@
+@startuml er
+title Ajil – Entity-relationship diagram
+' Written by hand from apps/api/prisma/schema.prisma (checked field by field). Amounts are Int (kuruş).
+hide circle
+skinparam linetype ortho
+
+entity User {
+  * id : uuid
+  --
+  * email : text <<unique>>
+  * passwordHash : text
+  * name : text
+  * role : Role
+  workshopId : uuid <<FK>>
+  * createdAt : timestamp
+}
+entity Workshop {
+  * id : uuid
+  --
+  * name, taxNumber <<unique>>, phone, address
+  * status : WorkshopStatus
+  * createdAt : timestamp
+}
+entity CreditAccount {
+  * id : uuid
+  --
+  * workshopId : uuid <<FK, unique>>
+  * creditLimit : int
+  * paymentTermDays : int
+  * updatedAt : timestamp
+}
+entity CreditLimitChange {
+  * id : uuid
+  --
+  * workshopId <<FK>>, changedById <<FK>>
+  * oldLimit, newLimit : int
+  * reason, changedAt
+}
+entity CreditPolicy {
+  * id : uuid
+  --
+  * version : int <<unique>>
+  * effectiveFrom
+  * defaultPaymentTermDays, maxOverdueDaysBeforeHold, dueSoonReminderDays
+  * createdById <<FK>>
+  * createdAt : timestamp
+}
+entity Product {
+  * id : uuid
+  --
+  * sku <<unique>>, name, brand, compatibility
+  * unitPrice : int
+  * active : bool
+  createdById <<FK>>
+  * createdAt, updatedAt : timestamp
+}
+entity Order {
+  * id : uuid
+  --
+  * workshopId <<FK>>, createdById <<FK>>
+  * status : OrderStatus
+  * totalAmount : int
+  decidedById <<FK>>, decidedAt, rejectionReason
+  creditCheckSnapshot : json, policyVersion
+  * createdAt : timestamp
+  cancelledAt : timestamp
+}
+entity OrderLine {
+  * id : uuid
+  --
+  * orderId <<FK>>, productId <<FK>>
+  * quantity, unitPrice, lineTotal : int
+}
+entity Delivery {
+  * id : uuid
+  --
+  * orderId <<FK, unique>>
+  * deliveredAt, deliveredById <<FK>>, note
+  * createdAt : timestamp
+}
+entity Invoice {
+  * id : uuid
+  --
+  * number <<unique>>
+  * orderId <<FK, unique>>, workshopId <<FK>>
+  * issueDate, dueDate
+  * amount : int
+  * createdById <<FK>>
+  * createdAt : timestamp
+}
+entity InvoiceLine {
+  * id : uuid
+  --
+  * invoiceId <<FK>>, productId <<FK>>
+  * quantity, unitPrice, lineTotal : int
+}
+entity Payment {
+  * id : uuid
+  --
+  * workshopId <<FK>>, recordedById <<FK>>
+  * amount : int, method, reference, receivedAt
+  * createdAt : timestamp
+}
+entity PaymentAllocation {
+  * id : uuid
+  --
+  * paymentId <<FK>>, invoiceId <<FK>>
+  * amount : int
+  * createdAt : timestamp
+}
+entity Return {
+  * id : uuid
+  --
+  * invoiceId <<FK>>, workshopId <<FK>>
+  * status : ReturnStatus, reason
+  * requestedById <<FK>>, decidedById, receivedById
+  decidedAt, rejectionReason, receivedAt
+  * createdAt : timestamp
+}
+entity ReturnLine {
+  * id : uuid
+  --
+  * returnId <<FK>>, invoiceLineId <<FK>>
+  * quantity, amount : int
+}
+entity ReturnCreditAllocation {
+  * id : uuid
+  --
+  * returnId <<FK>>, invoiceId <<FK>>
+  * amount : int
+  * createdAt : timestamp
+}
+entity LedgerEntry <<append-only>> {
+  * id : uuid
+  --
+  * workshopId <<FK>>, createdById <<FK>>
+  * type : LedgerEntryType
+  * amount : int (signed)
+  * referenceType, referenceId
+  reversesEntryId <<FK, unique>>
+  * description, createdAt
+}
+entity Notification {
+  * id : uuid
+  --
+  * userId <<FK>>, type, message
+  relatedInvoiceId <<FK>>, dedupKey <<unique>>, readAt
+  * createdAt : timestamp
+}
+entity AuditLog {
+  * id : uuid
+  --
+  actorId <<FK>>
+  * action, entityType, entityId, data : json
+  * createdAt : timestamp
+}
+
+Workshop ||--o{ User
+Workshop ||--o| CreditAccount
+Workshop ||--o{ CreditLimitChange
+Workshop ||--o{ Order
+Order ||--|{ OrderLine
+Product ||--o{ OrderLine
+Order ||--o| Delivery
+Order ||--o| Invoice
+Workshop ||--o{ Invoice
+Invoice ||--|{ InvoiceLine
+Product ||--o{ InvoiceLine
+Workshop ||--o{ Payment
+Payment ||--o{ PaymentAllocation
+Invoice ||--o{ PaymentAllocation
+Invoice ||--o{ Return
+Return ||--|{ ReturnLine
+InvoiceLine ||--o{ ReturnLine
+Return ||--o{ ReturnCreditAllocation
+Invoice ||--o{ ReturnCreditAllocation
+Workshop ||--o{ LedgerEntry
+LedgerEntry |o--o| LedgerEntry : reverses
+User ||--o{ Notification
+Invoice |o--o{ Notification
+User |o--o{ AuditLog
+User ||--o{ CreditPolicy : creates
+@enduml

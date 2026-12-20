@@ -1,0 +1,96 @@
+@startuml class
+title Ajil – Class diagram: overview
+' The main class of each module and how the modules depend on each other.
+' Details per module and pattern: class-shared, class-credit, class-orders,
+' class-ledger-invoicing, class-payments, class-returns, class-observer,
+' class-reminders-reports. Checked against apps/api/src.
+skinparam classAttributeIconSize 0
+hide empty members
+left to right direction
+
+package "shared" {
+  class Money <<value object>>
+  abstract class DomainEvent
+  interface TransactionRunner
+}
+
+package "orders  [State]" {
+  class OrderService
+  class Order <<aggregate>>
+  abstract class OrderState <<state>>
+}
+
+package "credit  [Strategy]" {
+  class CreditApprovalService
+  interface CreditRule <<strategy>>
+  class CreditPolicyService
+  class CreditLimitService
+  class WorkshopStatusService
+  interface CreditPolicyRepository
+}
+
+package "invoicing" {
+  class InvoicingService
+  class Invoice <<read model>>
+}
+
+package "ledger  [Factory]" {
+  class LedgerEntryFactory <<factory>>
+  class LedgerService
+}
+
+package "payments  [Strategy]" {
+  class PaymentService
+  interface PaymentAllocationStrategy <<strategy>>
+}
+
+package "returns  [State]" {
+  class ReturnService
+  class ReturnCreditService
+  abstract class ReturnState <<state>>
+}
+
+package "notifications  [Observer]" {
+  class DomainEventNotificationListener <<observer>>
+  class ReminderService
+}
+
+package "reports" {
+  class ReportsService
+}
+
+package "auth / users" {
+  class AuthService
+  class UserManagementService
+}
+
+note "Every service depends on repository interfaces\n(injection tokens), never on Prisma: [Repository]" as RepoNote
+
+Order *-- OrderState
+OrderService --> Order
+OrderService --> CreditApprovalService : credit check\nunder row lock
+CreditApprovalService o-- "3" CreditRule
+OrderService --> InvoicingService : on delivery
+OrderService --> PaymentService : apply advance
+OrderService --> ReturnCreditService : apply return credit
+InvoicingService --> LedgerEntryFactory
+PaymentService --> LedgerEntryFactory
+ReturnService --> LedgerEntryFactory
+PaymentService --> PaymentAllocationStrategy
+ReturnCreditService --> PaymentAllocationStrategy : same FIFO rule
+ReturnService --> ReturnState
+ReturnService --> ReturnCreditService
+InvoicingService --> Invoice
+ReminderService --> Invoice
+ReportsService --> Invoice
+UserManagementService --> CreditPolicyRepository : default term
+CreditPolicyService --> CreditPolicyRepository : new version
+
+OrderService ..> DomainEvent : publishes
+PaymentService ..> DomainEvent : publishes
+ReturnService ..> DomainEvent : publishes
+DomainEventNotificationListener ..> DomainEvent : observes
+
+OrderService --> TransactionRunner
+Order ..> Money
+@enduml
